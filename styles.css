@@ -666,7 +666,7 @@ html:not([data-theme="dark"]) .core-card .core-n { color: rgba(23, 22, 26, 0.6);
 .contact-prompt .form { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .contact-prompt .field > span { color: var(--ink-2); }
 .contact-prompt .form-status:empty, .contact-prompt .ts-slot:empty { display: none; }
-.contact-prompt .btn { padding: 10px 16px; min-height: 44px; }
+.contact-prompt .btn { padding: 10px 16px; min-height: 44px; justify-content: center; }
 .contact-prompt-close {
   position: absolute;
   inset: 4px 4px auto auto;

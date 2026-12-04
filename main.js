@@ -142,36 +142,53 @@
   // ── Contact form ────────────────────────────
   var form = document.getElementById('contact-form');
   var contactPrompt = document.getElementById('contact-prompt');
-  if (form && contactPrompt) {
-    var closePrompt = function () { contactPrompt.hidden = true; };
+  if (form && contactPrompt && typeof contactPrompt.showModal === 'function') {
     var promptTimer = window.setTimeout(function () {
       var bounds = form.getBoundingClientRect();
       if (bounds.bottom <= 0 || bounds.top >= window.innerHeight) {
-        contactPrompt.hidden = false;
+        contactPrompt.showModal();
       }
     }, 15000);
 
     form.addEventListener('focusin', function () {
       window.clearTimeout(promptTimer);
-      closePrompt();
     }, { once: true });
-    contactPrompt.querySelector('button').addEventListener('click', closePrompt);
-    contactPrompt.querySelector('a').addEventListener('click', function (event) {
-      event.preventDefault();
-      closePrompt();
-      form.scrollIntoView();
-      form.querySelector('[name="name"]').focus({ preventScroll: true });
+    contactPrompt.querySelector('.contact-prompt-close').addEventListener('click', function () {
+      contactPrompt.close();
     });
   }
 
-  if (form) {
-    var status = document.getElementById('form-status');
+  var turnstileReady;
+  var siteKey = document.getElementById('ts-slot')?.dataset.sitekey;
+  var loadTurnstileScript = function () {
+    if (!turnstileReady) {
+      turnstileReady = new Promise(function (resolve, reject) {
+        window.milTurnstileReady = resolve;
+        var sc = document.createElement('script');
+        sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=milTurnstileReady';
+        sc.async = true;
+        sc.onerror = function () {
+          turnstileReady = null;
+          sc.remove();
+          reject();
+        };
+        document.head.appendChild(sc);
+      });
+    }
+    return turnstileReady;
+  };
+
+  function setupContactForm(form, callbackRequest) {
+    var status = form.querySelector('.form-status');
     var submit = form.querySelector('button[type="submit"]');
     var T = {
       nl: {
         sending: 'Versturen…',
         checking: "Even de beveiligingscontrole afwachten… Vink het vakje 'Verify you are human' aan als dat verschijnt.",
         ok: 'Bedankt! We hebben je bericht ontvangen en nemen snel contact op.',
+        callbackOk: 'Bedankt! We bellen je terug.',
+        callbackError: 'Versturen lukt even niet. Probeer het opnieuw.',
+        invalidPhone: 'Vul een geldig gsm-nummer in.',
         okConfirm: 'Bedankt! We hebben je bericht ontvangen. Je krijgt een bevestiging per e-mail en we antwoorden binnen één werkdag.',
         err: 'Het versturen lukte niet automatisch. Stuur je bericht rechtstreeks per mail: ',
         link: 'open je mailprogramma'
@@ -180,6 +197,9 @@
         sending: 'Sending…',
         checking: "Waiting for the security check… Tick the 'Verify you are human' box if it appears.",
         ok: 'Thank you! We received your message and will be in touch soon.',
+        callbackOk: 'Thank you! We’ll call you back.',
+        callbackError: 'We couldn’t send your request. Please try again.',
+        invalidPhone: 'Enter a valid mobile number.',
         okConfirm: 'Thank you! We received your message. You will get a confirmation by email and we reply within one working day.',
         err: "We couldn't send that automatically. Please send your message by email instead: ",
         link: 'open your email app'
@@ -188,29 +208,27 @@
 
     // Cloudflare Turnstile (anti-spam). Only active when index.html has a site key, and the script is loaded
     // only once the visitor starts using the form, so most visitors never contact Cloudflare's challenge server.
-    var tsSlot = document.getElementById('ts-slot');
-    var siteKey = tsSlot ? tsSlot.getAttribute('data-sitekey') : '';
+    var tsSlot = form.querySelector('.ts-slot');
     var tsWidget = null, tsToken = '', tsLoading = false;
     var loadTurnstile = function () {
       if (!siteKey || tsLoading) return;
       tsLoading = true;
-      window.milTurnstileReady = function () {
+      loadTurnstileScript().then(function () {
+        var dark = root.dataset.theme === 'dark';
         tsWidget = window.turnstile.render(tsSlot, {
           sitekey: siteKey,
           appearance: 'interaction-only',
-          theme: root.dataset.theme === 'dark' ? 'dark' : 'light',
+          size: callbackRequest ? 'compact' : 'normal',
+          theme: dark !== callbackRequest ? 'dark' : 'light',
           callback: function (token) { tsToken = token; },
           'expired-callback': function () { tsToken = ''; },
           'error-callback': function () { tsToken = ''; }
         });
-      };
-      var sc = document.createElement('script');
-      sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=milTurnstileReady';
-      sc.async = true;
-      sc.defer = true;
-      document.head.appendChild(sc);
+      }).catch(function () { tsLoading = false; });
     };
-    form.addEventListener('focusin', loadTurnstile, { once: true });
+    form.addEventListener('focusin', function (event) {
+      if (!callbackRequest || event.target.matches('input')) loadTurnstile();
+    });
     var waitForToken = function (ms) {
       return new Promise(function (resolve) {
         var t0 = Date.now();
@@ -240,13 +258,19 @@
     var phoneInput = form.querySelector('[name="phone"]');
     var phoneCountry = form.querySelector('[name="phoneCountry"]');
     var validatePhone = function () {
-      var digits = (phoneCountry.value + phoneInput.value).replace(/\D/g, '');
+      var phone = phoneInput.value.trim();
+      var digits = ((phoneCountry ? phoneCountry.value : '') + phone).replace(/\D/g, '');
+      if (callbackRequest) {
+        var invalid = !/^\+?[0-9() .-]+$/.test(phone) || digits.length < 6 || digits.length > 15;
+        phoneInput.setCustomValidity(invalid ? (T[root.lang] || T.nl).invalidPhone : '');
+        return;
+      }
       phoneInput.setCustomValidity(digits.length > 15 ? (root.lang === 'en'
         ? 'Enter no more than 15 digits including the country calling code.'
         : 'Vul maximaal 15 cijfers in, inclusief de landcode.') : '');
     };
     phoneInput.addEventListener('input', validatePhone);
-    phoneCountry.addEventListener('change', validatePhone);
+    if (phoneCountry) phoneCountry.addEventListener('change', validatePhone);
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -266,7 +290,8 @@
         website: (fd.get('website') || '').toString(),
         lang: root.lang
       };
-      data.phone = data.phoneCountry + ' ' + data.phone;
+      if (callbackRequest) data.callbackRequest = true;
+      else data.phone = data.phoneCountry + ' ' + data.phone;
       var t = T[root.lang] || T.nl;
 
       status.className = 'form-status';
@@ -288,9 +313,13 @@
       }).then(function (result) {
         form.reset();
         status.className = 'form-status ok';
-        status.textContent = result && result.confirmation ? t.okConfirm : t.ok;
+        status.textContent = callbackRequest ? t.callbackOk : result && result.confirmation ? t.okConfirm : t.ok;
       }).catch(function () {
         status.className = 'form-status err';
+        if (callbackRequest) {
+          status.textContent = t.callbackError;
+          return;
+        }
         status.textContent = t.err;
         var a = document.createElement('a');
         a.href = buildMailto(data);
@@ -304,4 +333,7 @@
       });
     });
   }
+  if (form) setupContactForm(form, false);
+  var callbackForm = document.getElementById('callback-form');
+  if (callbackForm) setupContactForm(callbackForm, true);
 })();

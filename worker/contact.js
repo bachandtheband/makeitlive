@@ -142,8 +142,9 @@ export async function handleContact(request, env, ctx) {
   // Honeypot: real visitors never fill this in. Pretend success so bots move on.
   if (body.website) return reply(200, { ok: true });
 
+  const callbackRequest = body.callbackRequest === true;
   const name = oneLine(body.name, 100);
-  const email = oneLine(body.email, 200);
+  const email = callbackRequest ? '' : oneLine(body.email, 200);
   const phone = oneLine(body.phone, 40);
   const phoneCountry = oneLine(body.phoneCountry, 5);
   const nationalPhone = phone.slice(phoneCountry.length).trim();
@@ -151,13 +152,15 @@ export async function handleContact(request, env, ctx) {
   const validPhone = /^\+[1-9]\d{0,3}$/.test(phoneCountry) &&
     phone.startsWith(phoneCountry + ' ') && /^[0-9() .-]+$/.test(nationalPhone) &&
     nationalPhone.replace(/\D/g, '').length >= 6 && phoneDigits.length <= 15;
-  const type = EVENT_TYPES.includes(body.type) ? body.type : '';
+  const type = callbackRequest ? 'Terugbelverzoek' : EVENT_TYPES.includes(body.type) ? body.type : '';
   const date = /^\d{4}-\d{2}-\d{2}$/.test(body.date || '') ? body.date : '';
   const message = clean(body.message, 3000);
   const services = (Array.isArray(body.services) ? body.services : []).filter((s) => SERVICES.includes(s));
   const lang = body.lang === 'en' ? 'en' : 'nl';
 
-  if (!name || !type || !validPhone || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply(400, { error: 'invalid' });
+  const validCallbackPhone = /^\+?[0-9() .-]+$/.test(phone) && phoneDigits.length >= 6 && phoneDigits.length <= 15;
+  const validEnquiry = type && validPhone && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  if (!name || !(callbackRequest ? validCallbackPhone : validEnquiry)) return reply(400, { error: 'invalid' });
 
   const key = env.RESEND_API_KEY;
   if (!key) return reply(503, { error: 'not_configured' });
@@ -178,7 +181,7 @@ export async function handleContact(request, env, ctx) {
 
   const rows = [
     ['Name', name],
-    ['Email', email],
+    ...(email ? [['Email', email]] : []),
     ['Mobile', phone],
     ['Event type', type],
     ['Date', date ? prettyDate(date, lang) : '-'],
@@ -192,11 +195,11 @@ export async function handleContact(request, env, ctx) {
     '</table><p style="font-family:Arial,sans-serif;font-size:15px;white-space:pre-wrap">' +
     esc(message || '(no message)') + '</p>';
 
-  const delivered = await sendMail(key, { from, to: [to], reply_to: email, subject: `Website | ${type} | ${name}`, text, html });
+  const delivered = await sendMail(key, { from, to: [to], ...(email ? { reply_to: email } : {}), subject: `Website | ${type} | ${name}`, text, html });
   if (!delivered) return reply(502, { error: 'upstream' });
 
   // Confirmation to the visitor: only for verified humans, and a failure here never fails the request.
-  if (human) {
+  if (human && email) {
     const c = confirmationMail({ name, type, date, services, message, lang });
     const job = sendMail(key, { from, to: [email], reply_to: to, subject: c.subject, text: c.text, html: c.html });
     if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(job); else await job;
@@ -219,5 +222,5 @@ export async function handleContact(request, env, ctx) {
   if (env.SHEETS_URL && env.SHEETS_SECRET) {
     await run(saveToSheet(env, { ...lead, services: lead.services.join(', ') }).then(() => console.log('Sheet: row saved')).catch((e) => console.error(String(e && e.message || e))));
   }
-  return reply(200, { ok: true, confirmation: human });
+  return reply(200, { ok: true, confirmation: human && Boolean(email) });
 }

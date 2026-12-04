@@ -1039,8 +1039,8 @@
     <a href="/brand-kit">Brand kit</a>
   </footer>
 
-  <aside class="contact-prompt" id="contact-prompt" aria-labelledby="contact-prompt-title" hidden>
-    <button class="contact-prompt-close" type="button">
+  <dialog class="contact-prompt" id="contact-prompt" aria-labelledby="contact-prompt-title">
+    <button class="contact-prompt-close" type="button" autofocus>
       <span class="sr-only" data-l="nl">Sluiten</span><span class="sr-only" data-l="en">Close</span>
       <span aria-hidden="true">×</span>
     </button>
@@ -1048,13 +1048,26 @@
       <span data-l="nl">Interesse in Make It Live?</span><span data-l="en">Interested in Make It Live?</span>
     </h2>
     <p>
-      <span data-l="nl">Laat je contactgegevens achter. We nemen contact met je op.</span>
-      <span data-l="en">Leave your contact details and we’ll get in touch.</span>
+      <span data-l="nl">Laat je naam en gsm-nummer achter. We bellen je terug.</span>
+      <span data-l="en">Leave your name and mobile number and we’ll call you back.</span>
     </p>
-    <a class="btn" href="#contact-form">
-      <span data-l="nl">Laat je gegevens achter</span><span data-l="en">Leave your details</span>
-    </a>
-  </aside>
+    <form class="form" id="callback-form" action="/api/contact" method="post">
+      <label class="field">
+        <span data-l="nl">Naam</span><span data-l="en">Name</span>
+        <input type="text" name="name" autocomplete="name" required maxlength="100">
+      </label>
+      <label class="field">
+        <span data-l="nl">Gsm-nummer</span><span data-l="en">Mobile number</span>
+        <input type="tel" name="phone" autocomplete="tel" required maxlength="40">
+      </label>
+      <div class="ts-slot"></div>
+      <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+      <button class="btn" type="submit">
+        <span data-l="nl">Bel me terug</span><span data-l="en">Call me back</span>
+      </button>
+      <p class="form-status" role="status" aria-live="polite"></p>
+    </form>
+  </dialog>
 
   <script src="/main.js" defer></script>
 </body>

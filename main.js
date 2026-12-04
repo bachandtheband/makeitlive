@@ -141,6 +141,29 @@
 
   // ── Contact form ────────────────────────────
   var form = document.getElementById('contact-form');
+  var contactPrompt = document.getElementById('contact-prompt');
+  if (form && contactPrompt) {
+    var closePrompt = function () { contactPrompt.hidden = true; };
+    var promptTimer = window.setTimeout(function () {
+      var bounds = form.getBoundingClientRect();
+      if (bounds.bottom <= 0 || bounds.top >= window.innerHeight) {
+        contactPrompt.hidden = false;
+      }
+    }, 15000);
+
+    form.addEventListener('focusin', function () {
+      window.clearTimeout(promptTimer);
+      closePrompt();
+    }, { once: true });
+    contactPrompt.querySelector('button').addEventListener('click', closePrompt);
+    contactPrompt.querySelector('a').addEventListener('click', function (event) {
+      event.preventDefault();
+      closePrompt();
+      form.scrollIntoView();
+      form.querySelector('[name="name"]').focus({ preventScroll: true });
+    });
+  }
+
   if (form) {
     var status = document.getElementById('form-status');
     var submit = form.querySelector('button[type="submit"]');
